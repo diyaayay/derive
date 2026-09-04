@@ -1,0 +1,95 @@
+# Process and choices
+
+Running log of how this was built and why, in order. Mistakes included.
+
+## Setup and the tutorial
+
+Worked through the official write-your-first-wayland-compositor tutorial.
+Six lines: `MirRunner` plus `MinimalWindowManager`. Ran it nested inside my
+KDE Wayland session and connected a client to it.
+
+Environment: Arch Linux, Mir 2.28 / miral 5.8.0 (AUR), CMake, C++23.
+
+First real finding: the tutorial says to use `MinimalWindowManager`, but
+the miral 5.8 header on my machine marks that class deprecated and points
+at `FloatingWindowManager` instead. There is no compiler warning because
+the deprecation is only in the doc comment, not a `[[deprecated]]`
+attribute (libmiral promises a stable API, and the attribute would break
+downstream `-Werror` builds). So the tutorial code compiles silently while
+the header says "old road". I went with the header.
+
+## Choosing the idea
+
+Before committing to anything I looked at what already exists on Mir: the
+independent libmiral projects on GitHub (there are only about fifteen), the
+egmde / Miriway / miracle-wm write-ups, and the Mir team's own few-hours
+workshop repo. Useful findings:
+
+- Yeet (momentum windows with an animation thread) shows that timer-driven
+  window motion is a good size for a short exercise.
+- A drift/repulsion floating layout was proposed in the driftwm
+  discussions but never built.
+- Nobody on Mir has shipped a flow field.
+
+The idea: **dérive**. Unfocused windows drift along an evolving vector
+field. The focused window holds still. Interesting but not useful, which
+the brief says is fine.
+
+Why this one: my background is creative coding (I was a p5.js core
+contributor), and the flow field is *the* classic creative-coding sketch.
+This treats the window manager itself as the sketch, with windows as the
+particles. I also recently built a Wayland kiosk compositor at a much lower
+layer (Smithay, in Rust), where I hand-rolled the things Mir gives you for
+free. Rebuilding a creative desktop behavior on Mir is a chance to see
+which parts the policy model covers, which parts I own, and where the
+abstractions differ.
+
+Field construction: a 2D vector field derived from a scalar noise potential
+using central finite differences. I tried to be precise with the wording
+here. Sampling x and y noise independently gives jittery paths; deriving
+both components from one potential gives smooth rotational structure,
+swirls and currents, and it stays deterministic and testable.
+
+Considered and cut:
+
+- A "focus gravity well" (the focused window bending the field nearby).
+  Too subtle. If a reviewer has to squint to notice a feature, it does not
+  belong in a short submission. The pointer vortex idea (extension E1)
+  expresses the same model in a way you can actually see.
+- Custom rendering. The policy layer is the right altitude for the time
+  box. Below it is where the unfinished hobby projects live.
+- Window collisions. That is a physics engine, which is a different
+  project.
+- Wrapping at screen edges. Reflection is safer: a window should never be
+  stranded off-screen.
+- Multi-output. One output is enough for the demo.
+
+## Checkpoint log
+
+### C1, skeleton
+
+Wrote the CMake file and a `DriftWindowManager` that subclasses
+`FloatingWindowManager` and changes nothing. Built clean.
+
+First run taught me more than expected. I started it with
+`WAYLAND_DISPLAY=wayland-99 ./build/derive`, got a black window, and sat
+there wondering what was broken. Nothing was. A compositor with no clients
+has nothing to draw. I had not launched a client at it.
+
+Second lesson from the same log: `WAYLAND_DISPLAY` means two different
+things depending on who reads it. To a client it says which compositor to
+connect to. To a Mir compositor it names the socket it will *create*. So
+setting it to wayland-99 also hid my desktop's real socket from Mir, and
+Mir quietly fell back to nesting via X11 (the log shows `mir:x11` being
+selected). Fine for development, but worth knowing.
+
+With derive running and `WAYLAND_DISPLAY=wayland-99 foot` in a second
+terminal, foot appeared inside, and its startup warnings were a nice live
+demo of Wayland capability negotiation: it noticed the compositor does not
+advertise primary selection, server-side cursors, or toplevel icons, and
+fell back gracefully on all three.
+
+Verified by hand: typing goes to the focused window, Alt-drag moves a
+window, a second foot gets placed sensibly, Alt-Tab switches focus. All of
+that is inherited from `FloatingWindowManager`; I wrote none of it, which
+is the point of C1.
