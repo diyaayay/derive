@@ -203,3 +203,94 @@ Windows creep off the right edge forever (boundaries come in C5) and
 menus creep too (window type filtering comes with the particle layer).
 C2's only job was proving the seam, and it did.
 
+## C3: particles
+
+**What it achieved:** the simulation now has its own state, separate from
+Mir. Each drifting window is backed by a `Particle` with a floating point
+position and a velocity. On screen it still looks like C2 (a constant
+rightward current), but the motion now flows through the architecture the
+field will plug into: pure math state on one side, a thin Mir adapter on
+the other. Plus the filter for which windows drift at all, and cleanup
+when windows close.
+
+### particle.h
+
+```cpp
+struct Vec2 { double x, y; };   // plus +, -, * operators
+struct Particle { Vec2 position; Vec2 velocity; };
+```
+
+Deliberately free of Mir types. This is the file unit tests will include
+later without needing a compositor. Position is floating point because
+per-tick motion is around a pixel; integer positions would round slow
+drift down to zero movement forever.
+
+### Which windows drift
+
+```cpp
+bool drifts(miral::WindowInfo const& info)
+```
+
+Only visible, parentless, regular top-level windows in the restored
+state. Reasoning per rule:
+
+- menus and tooltips (`mir_window_type_menu`, `tip`...) must stay glued
+  to what spawned them, so only `normal`, `freestyle` and `utility` types
+  qualify;
+- anything with a parent (dialogs) is excluded; Mir moves children along
+  with their parent through its own machinery, so a dialog rides its
+  drifting owner for free;
+- a maximized or fullscreen window drifting would just look broken, so
+  only `mir_window_state_restored` drifts.
+
+### Reconciliation, the interesting part
+
+```cpp
+auto [it, inserted] = particles.try_emplace(window);
+```
+
+`std::map<miral::Window, Particle>` works because Window defines
+operator< (it is a thin handle over the surface). `try_emplace` either
+finds the existing particle or creates one in place; `inserted` says
+which happened. New windows get a particle seeded from their real
+position.
+
+```cpp
+else if (as_point(particle.position) != actual)
+{
+    particle.position = as_vec(actual);
+}
+```
+
+Every tick the simulation asks: is the window where I last put it? If
+not, someone else moved it, most likely the user with an Alt-drag (the
+inherited drag still works while a window is focused, and focused windows
+are skipped here). In that case reality wins and the particle adopts the
+window's real position instead of fighting the user or snapping the
+window back. One comparison buys peaceful coexistence with every other
+source of movement.
+
+The comparison uses the rounded simulation position exactly so the
+fractional part does not trigger false "someone moved it" hits: after our
+own move, the window sits at the rounded position while the particle
+keeps its fraction, and the two agree by construction.
+
+```cpp
+void advise_delete_window(miral::WindowInfo const& window_info) override
+```
+
+The advise_* family is Mir notifying the policy. When a window dies its
+particle is erased, then the base class gets its turn. Without this the
+map would slowly fill with entries for dead windows.
+
+### The integration step
+
+```cpp
+particle.position = particle.position + particle.velocity * dt;
+```
+
+Velocity times timestep added to position: the simplest possible
+integrator (explicit Euler). `dt` is the tick period in seconds, so
+velocity is in honest pixels per second, not pixels per tick; if the tick
+rate changes, apparent speed does not. C5 upgrades this with damping and
+a clamp on dt.

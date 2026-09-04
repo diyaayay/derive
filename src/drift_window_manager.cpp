@@ -4,15 +4,51 @@
 #include <miral/window_info.h>
 #include <miral/window_specification.h>
 
-#include <mir/geometry/displacement.h>
+#include <mir/geometry/point.h>
 
 #include <chrono>
+#include <cmath>
 
 using namespace std::chrono_literals;
 
 namespace
 {
 auto constexpr tick_period = 33ms; // ~30 fps, plenty for slow drift
+auto constexpr dt = std::chrono::duration<double>(tick_period).count();
+
+// Which windows take part in the drift. Regular top-level windows only:
+// no menus or tooltips, nothing with a parent (dialogs ride along with
+// their parent through Mir's own handling), and only the free-floating
+// "restored" state. A drifting maximized window would just be broken.
+bool drifts(miral::WindowInfo const& info)
+{
+    if (!info.is_visible() || info.parent())
+        return false;
+
+    if (info.state() != mir_window_state_restored)
+        return false;
+
+    switch (info.type())
+    {
+    case mir_window_type_normal:
+    case mir_window_type_freestyle:
+    case mir_window_type_utility:
+        return true;
+
+    default:
+        return false;
+    }
+}
+
+Vec2 as_vec(mir::geometry::Point p)
+{
+    return {static_cast<double>(p.x.as_int()), static_cast<double>(p.y.as_int())};
+}
+
+mir::geometry::Point as_point(Vec2 v)
+{
+    return {static_cast<int>(std::lround(v.x)), static_cast<int>(std::lround(v.y))};
+}
 }
 
 DriftWindowManager::DriftWindowManager(miral::WindowManagerTools const& tools) :
@@ -33,6 +69,12 @@ DriftWindowManager::DriftWindowManager(miral::WindowManagerTools const& tools) :
 {
 }
 
+void DriftWindowManager::advise_delete_window(miral::WindowInfo const& window_info)
+{
+    particles.erase(window_info.window());
+    FloatingWindowManager::advise_delete_window(window_info);
+}
+
 void DriftWindowManager::tick()
 {
     auto const still = tools.active_window();
@@ -47,9 +89,32 @@ void DriftWindowManager::tick()
                 if (!window || window == still)
                     continue;
 
+                auto& info = tools.info_for(window);
+                if (!drifts(info))
+                    continue;
+
+                auto const actual = window.top_left();
+                auto [it, inserted] = particles.try_emplace(window);
+                auto& particle = it->second;
+
+                if (inserted)
+                {
+                    particle.position = as_vec(actual);
+                    particle.velocity = {30.0, 0.0}; // constant current until C4
+                }
+                else if (as_point(particle.position) != actual)
+                {
+                    // The window is not where the simulation last put it,
+                    // so someone else moved it (a drag, or the base
+                    // policy). Reality wins; the particle adopts it.
+                    particle.position = as_vec(actual);
+                }
+
+                particle.position = particle.position + particle.velocity * dt;
+
                 miral::WindowSpecification spec;
-                spec.top_left() = window.top_left() + mir::geometry::Displacement{1, 0};
-                tools.modify_window(tools.info_for(window), spec);
+                spec.top_left() = as_point(particle.position);
+                tools.modify_window(info, spec);
             }
         });
 }

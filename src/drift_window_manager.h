@@ -1,17 +1,23 @@
 #pragma once
 
+#include "particle.h"
+
 #include <miral/floating_window_manager.h>
 #include <miral/window_manager_tools.h>
 
+#include <map>
 #include <thread>
 
-/// The dérive policy. Checkpoint 2: a heartbeat thread nudges every
-/// unfocused window one pixel right per tick. Crude on purpose; it proves
-/// the threading and locking path that all later motion runs through.
+/// The dérive policy. Checkpoint 3: each drifting window is backed by a
+/// pure Particle (float position, velocity) reconciled against the live
+/// window list every tick. Motion is still a constant rightward current;
+/// the flow field replaces it in the next checkpoint.
 class DriftWindowManager : public miral::FloatingWindowManager
 {
 public:
     explicit DriftWindowManager(miral::WindowManagerTools const& tools);
+
+    void advise_delete_window(miral::WindowInfo const& window_info) override;
 
 private:
     // One animation frame. Called on the ticker thread, but always from
@@ -22,6 +28,11 @@ private:
     // the ticker. Copying is cheap: WindowManagerTools is a thin handle
     // onto the real window manager.
     miral::WindowManagerTools tools;
+
+    // Simulation state per window. Window works as a map key (it wraps a
+    // surface reference and defines operator<). Entries are erased in
+    // advise_delete_window.
+    std::map<miral::Window, Particle> particles;
 
     // Declared last on purpose. Members are destroyed in reverse
     // declaration order, so the thread is stopped and joined before

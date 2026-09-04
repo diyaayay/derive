@@ -120,3 +120,23 @@ and the other one starts moving. Windows sail off the right edge forever
 that "which windows should drift at all" is a real question, answered in
 C3.
 
+### C3, particles
+
+Split the simulation from Mir. Each drifting window is now backed by a
+`Particle` with a floating point position and a velocity, in a file with
+no Mir types in it, so the math can later be unit tested without a
+compositor. On screen it still looks like C2; underneath, the motion goes
+through the structure the flow field will drop into.
+
+The part I find most satisfying is reconciliation. Every tick the sim
+asks: is this window where I last put it? If not, someone else moved it
+(in practice, me, Alt-dragging), and the particle adopts the window's
+real position instead of fighting back. Dragging a window and watching it
+drift onward from where I dropped it was the first moment this felt like
+a system rather than a hack.
+
+Also in this checkpoint: only visible, parentless, regular top-level
+windows in the restored state drift (menus stopped creeping, maximized
+windows stay put, dialogs ride along with their parent through Mir's own
+child handling), and particles are erased in `advise_delete_window` so
+closed windows do not leak simulation state.
