@@ -93,3 +93,30 @@ Verified by hand: typing goes to the focused window, Alt-drag moves a
 window, a second foot gets placed sensibly, Alt-Tab switches focus. All of
 that is inherited from `FloatingWindowManager`; I wrote none of it, which
 is the point of C1.
+
+### C2, heartbeat
+
+A `std::jthread` that wakes every 33 ms and moves each unfocused window
+one pixel right through `invoke_under_lock`. Ugly motion, but it proves
+the one genuinely Mir-specific piece of the whole project: my thread is
+not one of Mir's threads, so the only legal way to touch the window model
+is that locked callback.
+
+Two decisions worth recording:
+
+- `sleep_until` on a steady clock instead of `sleep_for(33ms)`.
+  sleep_for means "at least 33 ms", so every tick's scheduling delay
+  would be added to all the ticks after it and the cadence drags.
+  Targeting fixed points in time keeps the rhythm even when one tick is
+  late.
+- The jthread is the last member of the class. C++ destroys members in
+  reverse declaration order, so the thread gets stopped and joined before
+  the members its loop uses are torn down. Declared first, shutdown would
+  be a use-after-destruction race.
+
+Watching it run: the unfocused foot creeps right, clicking it freezes it
+and the other one starts moving. Windows sail off the right edge forever
+(boundaries are a C5 problem) and menus creep too, which made it obvious
+that "which windows should drift at all" is a real question, answered in
+C3.
+
