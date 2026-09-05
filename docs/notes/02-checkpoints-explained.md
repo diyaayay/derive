@@ -369,3 +369,88 @@ magnitude varies with the local steepness of the potential, so some
 currents genuinely run faster than others; windows can slow down in flat
 regions and pick up speed in steep ones, which reads as organic rather
 than broken.
+
+## C5: stable integration, options, tests
+
+**What it achieved:** the rough edges of the simulation, filed off. Three
+features: (1) velocity easing, a real timestep with a clamp, and screen
+edge reflection; (2) the tuning constants promoted to command line
+options; (3) a GoogleTest suite over all the pure math. This is the gate:
+dérive is complete here.
+
+### Easing (approach)
+
+```cpp
+particle.velocity = approach(velocity, field * speed, response, dt);
+```
+
+Instead of setting velocity to the field's value directly, each tick it
+covers `rate * dt` of the remaining distance to the target (capped at
+arriving). When the field changes direction, a window banks into the turn
+instead of snapping. The visible difference is enormous for four lines of
+math. `velocity_response = 2.0` means a window covers most of the gap to
+a new target inside a second.
+
+### Real dt, clamped
+
+C4 integrated with a constant dt equal to the tick period. C5 measures
+the actual time since the last tick and clamps it:
+
+```cpp
+auto const dt = std::min(t - last_t, max_dt);
+```
+
+Two failure modes closed at once. Using measured time means a late tick
+does not slow the world down (speed stays honest px/s). Clamping means a
+*very* late tick (laptop suspend is the extreme case: dt would be hours)
+advances the simulation by at most 100 ms instead of teleporting every
+window through kilometres of noise space.
+
+### Reflection
+
+```cpp
+reflect(particle, out_lo, hi, bounce);
+```
+
+`hi` is the largest allowed top-left, output size minus window size, so
+the whole window stays on screen. Crossing an edge clamps position and
+flips that velocity component, multiplied by `bounce = 0.5` so half the
+energy is lost per hit and nothing ping-pongs forever. A window larger
+than the screen collapses the box (`hi < lo`); reflect pins to the near
+edge instead of oscillating, and there is a test proving it.
+
+Both `approach` and `reflect` live in particle.h with no Mir types,
+which is what makes them unit-testable.
+
+### Command line options
+
+`--drift-speed`, `--drift-scale`, `--drift-evolve`, `--drift-seed`, via
+`miral::ConfigurationOption`. Mir parses options during startup, before
+the window manager exists; the lambdas write into a DriftOptions struct
+in main, and `set_window_management_policy` forwards that struct into
+the policy constructor by reference. Seed 0 (the default) draws a random
+seed per run; any other value makes the field fully reproducible, which
+is useful for demos and debugging (`./derive --drift-seed 7` always
+produces the same weather).
+
+Free bonus from Mir: `--help` lists these options with their
+descriptions, and each also works as an env var or config file line.
+
+### Tests
+
+Sixteen tests in three files, covering the properties the whole effect
+depends on:
+
+- noise: deterministic per seed, differs across seeds, exactly zero on
+  lattice corners (a property of gradient noise worth pinning), bounded,
+  continuous;
+- flow field: deterministic, actually evolves with time, continuous in
+  space (one pixel over, nearly the same current, or motion would
+  jitter), bounded;
+- particle: approach converges without overshoot and arrives instantly
+  at high rate; reflect clamps and flips with damping, leaves interior
+  particles alone, and survives the window-bigger-than-screen case.
+
+The test binary compiles noise.cpp and flow_field.cpp but never links
+Mir; the CMake block only builds it if GoogleTest is installed, so the
+compositor itself builds fine on a machine without gtest.

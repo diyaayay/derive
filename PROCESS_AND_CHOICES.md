@@ -166,3 +166,36 @@ the currents themselves had rerouted. Each launch seeds a new field from
 
 Still on the C5 list: windows eventually wander off-screen (boundary
 reflection), and a scheduling hiccup would jump them (dt clamp).
+
+### C5, stable integration, options, tests
+
+The finishing pass on the simulation, three pieces.
+
+Integration: velocity now eases toward the field's target instead of
+being set to it, so windows bank into turns rather than snapping when
+the current changes. The timestep is measured rather than assumed, and
+clamped at 100 ms, because the worst case is real: suspend the laptop
+overnight and an unclamped dt would advance the simulation by hours in
+one tick and teleport everything. Screen edges reflect with half the
+energy lost per bounce, and the window-larger-than-screen case pins to
+the near edge instead of oscillating.
+
+Options: the tuning constants became `--drift-speed`, `--drift-scale`,
+`--drift-evolve` and `--drift-seed` through miral::ConfigurationOption.
+Getting `--help` output, env var support and config file support for
+free from four small declarations is the nicest bit of miral I have
+touched. Seed 0 means random per run; a fixed seed reproduces the exact
+same field, which made the rest of the testing much easier.
+
+Tests: sixteen GoogleTest cases over the pure math. The ones I care
+about most: noise is exactly zero at lattice corners (a real property of
+gradient noise, and a test that would catch a broken permutation table),
+the field is continuous in space (one pixel over, nearly the same
+current, which is the difference between drift and jitter), and reflect
+survives a window bigger than the screen. None of the tests link Mir;
+splitting the math into Mir-free files back in C3 paid off exactly here.
+
+This is the gate from the roadmap: dérive is complete and submittable at
+this commit. The pointer vortex and the field wallpaper stay on the
+extensions list, designed but not built; with the submission planned for
+tomorrow evening, a clean core beats a rushed extension.
