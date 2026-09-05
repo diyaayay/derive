@@ -438,7 +438,7 @@ descriptions, and each also works as an env var or config file line.
 
 ### Tests
 
-Sixteen tests in three files, covering the properties the whole effect
+Fifteen tests in three files, covering the properties the whole effect
 depends on:
 
 - noise: deterministic per seed, differs across seeds, exactly zero on
@@ -454,3 +454,152 @@ depends on:
 The test binary compiles noise.cpp and flow_field.cpp but never links
 Mir; the CMake block only builds it if GoogleTest is installed, so the
 compositor itself builds fine on a machine without gtest.
+
+## E1: the pointer vortex
+
+**What it achieved:** the cursor stirs the current. Circling the mouse
+near an unfocused window pulls it into a slow orbit; windows far from
+the cursor barely notice. The first extension past the gate, and the
+visible replacement for the focus-well idea that was cut during
+planning.
+
+### vortex.h, the math
+
+The entire feature's behavior is one pure function:
+
+```cpp
+constexpr Vec2 vortex(Vec2 position, Vec2 centre, double radius, double strength)
+{
+    auto const d = position - centre;
+    auto const k =
+        2.0 * radius * strength / (d.x * d.x + d.y * d.y + radius * radius);
+    return Vec2{-d.y, d.x} * k;
+}
+```
+
+Direction first. `d` is the offset from the cursor to the window centre.
+`{-d.y, d.x}` is `d` rotated 90 degrees, the exact same move that turned
+the noise gradient into the flow field back in C4. A velocity
+perpendicular to the offset circulates: it neither pulls windows into
+the cursor nor pushes them away, it swings them around it. (With screen
+y pointing down, this rotation runs clockwise. Swap the signs to reverse
+the spin.)
+
+Magnitude next, and this is where the shape of the fraction earns its
+keep. `{-d.y, d.x}` has length r (rotation preserves length), so the
+speed comes out to
+
+    |v| = 2 * radius * strength * r / (r^2 + radius^2)
+
+Walk the curve: at r = 0 it is zero; it climbs, peaks at exactly
+r = radius, and falls off toward zero far away. Two of those properties
+were design requirements:
+
+- Zero at the centre. The cursor spends most of its life over the
+  focused window, and the window right beside the pointer should be
+  stirred, not flung. A magnitude like `strength / r` would do the
+  opposite: infinite speed at the centre.
+- The peak value is exactly `strength`. Set r = radius in the formula:
+  2 * radius * strength * radius / (2 * radius^2) = strength. That is
+  what the leading `2.0 * radius` is for. Without it the peak would be
+  `strength / (2 * radius)`, and the flag's number would mean nothing a
+  human could reason about. With it, `--drift-stir 120` reads as "at the
+  sweet-spot distance, windows are pushed at 120 px/s".
+
+Also worth noticing what the formula avoids. The naive construction
+normalizes the direction (divide by r, needing a sqrt and a special case
+at r = 0) and then multiplies by a magnitude curve. Folding both into
+one fraction with r^2 in the denominator means no square root, no
+division by zero, no branch. The function is total: every input has a
+sensible output.
+
+### The Mir edge: handle_pointer_event
+
+```cpp
+bool DriftWindowManager::handle_pointer_event(MirPointerEvent const* event)
+{
+    using namespace miral::toolkit;
+    pointer = Vec2{
+        mir_pointer_event_axis_value(event, mir_pointer_axis_x),
+        mir_pointer_event_axis_value(event, mir_pointer_axis_y)};
+
+    return FloatingWindowManager::handle_pointer_event(event);
+}
+```
+
+- `handle_*` is the family of hooks where the policy sees input and may
+  act. This one fires on every pointer motion, button, and scroll.
+- The axis accessors come from `<miral/toolkit_event.h>`, miral's stable
+  wrapper over Mir's C event API. `mir_pointer_axis_x/y` are absolute
+  compositor coordinates, the same space the windows live in, so the
+  position can be compared with window centres directly.
+- The return forwards to the base class, and this is load-bearing:
+  Alt-drag and click-to-focus are implemented *in this same hook* in
+  FloatingWindowManager. Returning `true` ("I consumed this") without
+  forwarding would silently break both. The pattern mirrors
+  advise_delete_window in C3: do the local bookkeeping, then let the
+  base do its job.
+
+The stored position is
+
+```cpp
+std::optional<Vec2> pointer;
+```
+
+`optional` instead of a plain Vec2 for one honest reason: before the
+first pointer event there is no cursor position, and a default of
+`{0, 0}` would put a phantom vortex in the top-left corner of the
+screen. Empty means no vortex, which is the truthful default.
+
+No atomics, no mutex of our own, even though the hook and the ticker are
+different threads. Both touches of `pointer` happen under the same lock:
+Mir calls handle_pointer_event with the model lock held, and the tick
+runs inside invoke_under_lock. The lock we already pay for covers this
+too. Knowing which invariant makes the shortcut safe (and writing it
+down) is the difference between a data race and a design.
+
+### Wiring into the tick
+
+```cpp
+auto target = field.at(centre, t) * options.speed;
+if (pointer && options.stir != 0.0)
+    target = target + vortex(centre, *pointer, stir_radius, options.stir);
+
+particle.velocity = approach(particle.velocity, target, velocity_response, dt);
+```
+
+The vortex adds to the field's target velocity before easing, so both
+influences pass through the same `approach` smoothing; the stir banks
+and settles exactly like the field drift does, rather than being bolted
+on after. Vector fields compose by addition, which is why this is one
+`+` and not a blend mode.
+
+The focused window is untouched for free: the tick skipped it before the
+target is ever computed, so the dérive invariant (the window you are
+using never moves) holds without any new code.
+
+`stir_radius` stays a named constant (300 px) while `strength` became
+the `--drift-stir` flag: strength is the knob people actually want to
+turn, radius mostly trades against screen size. Promoting it later is a
+three-line change in main.
+
+### What the tests taught me
+
+Four new cases in vortex_test.cpp: tangential everywhere, calm at the
+centre, peak exactly at the radius then fading, linear in strength.
+
+The tangential test failed on the first run, instructively. The claim
+"velocity is perpendicular to the offset" means the dot product
+`v.x * d.x + v.y * d.y` is zero, and algebraically it cancels exactly.
+In doubles it does not: the two products are rounded independently
+before the subtraction, so the result lands a few trillionths off zero
+(about 4e-12 in the failing run). EXPECT_DOUBLE_EQ allows only 4 ulps
+around zero, which is a spectacularly tiny window, so it failed on
+values that are, for every physical purpose, zero.
+
+The fix is a tolerance proportional to the magnitudes being multiplied
+(`1e-12 * |v| * |d|`), which makes the test scale-free instead of
+depending on how big the numbers happen to be. General lesson worth
+keeping: algebraic identities survive floating point only approximately,
+and a test of one should say "zero relative to the operands", never
+"exactly zero".

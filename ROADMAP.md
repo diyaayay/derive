@@ -5,26 +5,26 @@ has to be submission-ready before any extension starts.
 
 ## Core
 
-- [ ] **C1, skeleton.** CMake plus a `FloatingWindowManager` subclass that
+- [x] **C1, skeleton.** CMake plus a `FloatingWindowManager` subclass that
       changes nothing. Proves the build system works, the compositor runs
       nested, and a client can connect.
-- [ ] **C2, heartbeat.** A timer thread moves every unfocused window 1 px
+- [x] **C2, heartbeat.** A timer thread moves every unfocused window 1 px
       per tick through `invoke_under_lock`. Ugly by design. This proves the
       threading and locking seam, which is the hardest Mir-specific part,
       as early as possible.
-- [ ] **C3, particles.** Pure `Particle {position, velocity}` state,
+- [x] **C3, particles.** Pure `Particle {position, velocity}` state,
       reconciled against live windows each tick. A thin Mir adapter applies
       positions. State gets cleaned up when windows close.
-- [ ] **C4, the field.** Seeded 2D gradient-noise potential, vector field
+- [x] **C4, the field.** Seeded 2D gradient-noise potential, vector field
       from its finite-difference derivatives, windows follow the current.
       The focused window is exempt.
-- [ ] **C5, stable integration.** Velocity with damping, a timestep clamp,
+- [x] **C5, stable integration.** Velocity with damping, a timestep clamp,
       boundary reflection, tuning flags, GoogleTest over the pure math.
       **Gate: at this point dérive is complete and submittable.**
 
 ## Extensions, only after the gate, in this order
 
-- [ ] **E1, pointer vortex.** The cursor stirs the current and nearby
+- [x] **E1, pointer vortex.** The cursor stirs the current and nearby
       windows respond.
 - [ ] **E2, visible field.** A `StartupInternalClient` wallpaper draws the
       same FlowField state as faint streamlines. Not a second copy of the
