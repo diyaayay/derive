@@ -24,6 +24,9 @@ int main(int argc, char const* argv[])
             [&options](double v) { options.time_scale = v; },
             "drift-evolve", "How fast the field itself changes", options.time_scale},
         miral::ConfigurationOption{
+            [&options](double v) { options.stir = v; },
+            "drift-stir", "Peak speed of the pointer vortex; 0 disables", options.stir},
+        miral::ConfigurationOption{
             [&options](int v) { options.seed = v; },
             "drift-seed", "Field seed; 0 picks a random one", options.seed},
         miral::set_window_management_policy<DriftWindowManager>(options),

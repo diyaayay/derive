@@ -187,7 +187,8 @@ free from four small declarations is the nicest bit of miral I have
 touched. Seed 0 means random per run; a fixed seed reproduces the exact
 same field, which made the rest of the testing much easier.
 
-Tests: sixteen GoogleTest cases over the pure math. The ones I care
+Tests: fifteen GoogleTest cases over the pure math (the commit message
+says sixteen; I miscounted, and history stays as written). The ones I care
 about most: noise is exactly zero at lattice corners (a real property of
 gradient noise, and a test that would catch a broken permutation table),
 the field is continuous in space (one pixel over, nearly the same
@@ -199,3 +200,45 @@ This is the gate from the roadmap: dérive is complete and submittable at
 this commit. The pointer vortex and the field wallpaper stay on the
 extensions list, designed but not built; with the submission planned for
 tomorrow evening, a clean core beats a rushed extension.
+
+### E1, pointer vortex
+
+The first extension past the gate: the cursor stirs the current. Moving
+the pointer adds a vortex to the field, so nearby unfocused windows
+circle it and windows further out barely notice.
+
+The vortex is one pure function in `vortex.h`, built from parts the
+project already trusts. The velocity is the offset from the cursor
+rotated 90 degrees, the same move that turned the noise gradient into
+the flow field, so it circulates instead of attracting or repelling.
+The magnitude is shaped so it is zero at the cursor itself (the cursor
+usually sits over the focused window, and a window right beside it
+should be stirred, not flung), peaks at exactly the configured strength
+at a fixed radius, and fades smoothly beyond. Writing it as one fraction
+with r squared in the denominator avoids both the square root and the
+divide-by-zero at the centre, so there is no special case.
+
+The Mir side is deliberately thin: `handle_pointer_event` records the
+cursor position and forwards to the base class, because Alt-drag and
+click-to-focus live in that same hook and swallowing the event would
+break them. The hook runs under the model lock and the tick reads the
+position inside `invoke_under_lock`, so two plain doubles are enough,
+no atomics. Until the first pointer event arrives there is no vortex at
+all, rather than a phantom one at (0,0).
+
+The tests taught me something. I asserted that the vortex velocity is
+exactly perpendicular to the offset from the cursor, since algebraically
+the dot product cancels to zero. It failed: the two products round
+independently in floating point, so the "zero" lands a few trillionths
+off. The fix is a tolerance scaled by the magnitudes involved. A nice
+concrete reminder that algebraic identities survive in doubles only
+approximately.
+
+The strength became `--drift-stir`; setting it to 0 turns the feature
+off, which also keeps the core behavior reachable for comparison.
+
+Watching it run: circling the cursor near an unfocused window pulls it
+into a slow orbit, and stepping the flag through 0, the default 120 and
+400 goes from plain field drift to a gentle stir to windows visibly
+chasing the cursor. This is what the cut focus well wanted to be: the
+same idea, but you can see it.

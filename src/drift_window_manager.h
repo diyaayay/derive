@@ -8,6 +8,7 @@
 
 #include <chrono>
 #include <map>
+#include <optional>
 #include <thread>
 
 /// Tuning knobs, wired to command line options in main().
@@ -16,6 +17,7 @@ struct DriftOptions
     double speed = 40.0;         ///< px/s per unit of field strength
     double field_scale = 0.0015; ///< screen px -> noise space
     double time_scale = 0.03;    ///< how fast the field itself evolves
+    double stir = 120.0;         ///< peak px/s of the pointer vortex; 0 disables
     int seed = 0;                ///< field seed; 0 means random each run
 };
 
@@ -29,6 +31,8 @@ public:
     DriftWindowManager(miral::WindowManagerTools const& tools, DriftOptions const& options);
 
     void advise_delete_window(miral::WindowInfo const& window_info) override;
+
+    bool handle_pointer_event(MirPointerEvent const* event) override;
 
 private:
     // One animation frame. Called on the ticker thread, but always from
@@ -48,6 +52,11 @@ private:
     std::map<miral::Window, Particle> particles;
 
     FlowField field;
+
+    // Last known cursor position, recorded in handle_pointer_event and
+    // read in tick. Both run under the model lock, so no atomics needed.
+    // Empty until the first pointer event: no cursor, no vortex.
+    std::optional<Vec2> pointer;
     std::chrono::steady_clock::time_point const start_time =
         std::chrono::steady_clock::now();
     double last_t = 0.0;

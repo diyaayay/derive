@@ -24,6 +24,7 @@ if(GTEST_FOUND)
         tests/noise_test.cpp
         tests/flow_field_test.cpp
         tests/particle_test.cpp
+        tests/vortex_test.cpp
         src/noise.cpp
         src/flow_field.cpp
     )

@@ -1,6 +1,8 @@
 #include "drift_window_manager.h"
+#include "vortex.h"
 
 #include <miral/application_info.h>
+#include <miral/toolkit_event.h>
 #include <miral/window_info.h>
 #include <miral/window_specification.h>
 
@@ -26,6 +28,9 @@ auto constexpr velocity_response = 2.0;
 
 // Energy kept when bouncing off a screen edge.
 auto constexpr bounce = 0.5;
+
+// Distance from the cursor at which the pointer vortex is strongest.
+auto constexpr stir_radius = 300.0;
 
 // Which windows take part in the drift. Regular top-level windows only:
 // no menus or tooltips, nothing with a parent (dialogs ride along with
@@ -86,6 +91,18 @@ DriftWindowManager::DriftWindowManager(
 {
 }
 
+bool DriftWindowManager::handle_pointer_event(MirPointerEvent const* event)
+{
+    using namespace miral::toolkit;
+    pointer = Vec2{
+        mir_pointer_event_axis_value(event, mir_pointer_axis_x),
+        mir_pointer_event_axis_value(event, mir_pointer_axis_y)};
+
+    // Forward, do not swallow: the base class implements Alt-drag and
+    // click-to-focus in this same hook.
+    return FloatingWindowManager::handle_pointer_event(event);
+}
+
 void DriftWindowManager::advise_delete_window(miral::WindowInfo const& window_info)
 {
     particles.erase(window_info.window());
@@ -140,11 +157,12 @@ void DriftWindowManager::tick()
                 auto const centre = particle.position +
                     Vec2{size.width.as_int() / 2.0, size.height.as_int() / 2.0};
 
+                auto target = field.at(centre, t) * options.speed;
+                if (pointer && options.stir != 0.0)
+                    target = target + vortex(centre, *pointer, stir_radius, options.stir);
+
                 particle.velocity = approach(
-                    particle.velocity,
-                    field.at(centre, t) * options.speed,
-                    velocity_response,
-                    dt);
+                    particle.velocity, target, velocity_response, dt);
                 particle.position = particle.position + particle.velocity * dt;
 
                 // Bounce off the edges of the output; the whole window
