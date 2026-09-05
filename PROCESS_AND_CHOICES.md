@@ -140,3 +140,29 @@ windows in the restored state drift (menus stopped creeping, maximized
 windows stay put, dialogs ride along with their parent through Mir's own
 child handling), and particles are erased in `advise_delete_window` so
 closed windows do not leak simulation state.
+
+### C4, the field
+
+Wrote the noise and the field: hand-rolled 2D gradient noise (the thing
+p5.js calls `noise()`, which I have used for years without ever building
+it), then a flow field that samples the noise as a height map, takes the
+slope with central finite differences, and rotates it 90 degrees so the
+flow follows contour lines instead of running uphill. Contour-following
+flow never converges anywhere, which is the whole reason windows ride
+currents instead of collecting in a corner.
+
+Velocity now comes from the field, sampled at each window's centre (the
+centre is what visually rides the current; a corner sample makes wide
+windows feel like they pivot). Three constants control the feel: speed,
+spatial scale (0.0015 puts one noise hill at roughly 700 px, a couple of
+swirls per laptop screen), and how fast the field itself evolves. They
+become command line flags in C5.
+
+First run with three foot windows: they actually swirl. Different parts
+of the screen flow in different directions, windows slow down in flat
+regions of the potential and speed up in steep ones, and after a minute
+the currents themselves had rerouted. Each launch seeds a new field from
+`random_device`, so every run is a different weather system.
+
+Still on the C5 list: windows eventually wander off-screen (boundary
+reflection), and a scheduling hiccup would jump them (dt clamp).

@@ -294,3 +294,78 @@ integrator (explicit Euler). `dt` is the tick period in seconds, so
 velocity is in honest pixels per second, not pixels per tick; if the tick
 rate changes, apparent speed does not. C5 upgrades this with damping and
 a clamp on dt.
+
+## C4: the field
+
+**What it achieved:** the drift became dérive. Window velocity now comes
+from a flow field derived from Perlin noise, sampled at each window's
+centre every tick. Windows follow curving, swirling currents that slowly
+reroute over time, and every run gets a fresh field (seeded from
+`random_device`).
+
+### noise.h / noise.cpp
+
+Classic 2D gradient noise, the thing p5.js calls `noise()`. The mental
+model: a grid over the plane, a seeded random gradient direction at every
+integer corner, and between corners you blend the corners' dot products
+with a quintic smoothstep. Properties that matter here:
+
+- deterministic for a seed (the permutation table is just 0..255 shuffled
+  by a seeded mt19937, duplicated so index arithmetic never needs a
+  bounds check);
+- exactly zero at every lattice corner (the offset dotted with the
+  gradient is zero there), which will make a nice unit test;
+- smooth everywhere, no seams, because the fade curve has zero first and
+  second derivative at cell edges;
+- bounded, roughly [-1, 1].
+
+The `grad` switch is the standard trick: use three bits of the hashed
+corner to pick one of 8 fixed directions, return its dot product with the
+offset. Cheaper than storing real vectors and looks identical.
+
+### flow_field.h / flow_field.cpp
+
+The important idea in the whole project. Treat noise as altitude, a
+landscape of hills. The gradient points uphill. Rotate it 90 degrees:
+
+```cpp
+return {dy, -dx};
+```
+
+and you get a vector along the contour line instead. Anything that
+follows contour lines swirls around hills and valleys and never piles up
+anywhere, because contour-following flow does not converge. That is the
+precise reason windows drift in currents instead of all collecting in one
+corner. (The formal wording: a field derived from a scalar potential this
+way is rotational and divergence free. The contour picture is the same
+statement without the vocabulary.)
+
+The derivatives are central finite differences:
+
+```cpp
+auto const dx = (noise.at(x + e, y) - noise.at(x - e, y)) / (2 * e);
+```
+
+No algebraic derivative needed; sample both sides and divide, like a
+surveyor reading two altimeters. Central (both sides) is more accurate
+than one-sided for the same two samples.
+
+Time evolution: the sampling coordinates slide through noise space as t
+grows, at different rates per axis so it never reads as a simple slide.
+The landscape morphs, the currents reroute, nothing orbits forever.
+
+### Wiring it in
+
+Three constants in the .cpp for now (they become command line options in
+C5): `drift_speed` scales field strength to px/s, `field_scale` maps
+screen pixels to noise space (0.0015 makes one hill roughly 700 px, so a
+laptop screen holds a couple of swirls), `field_time_scale` keeps the
+field's own evolution down at tens-of-seconds pace.
+
+The field is sampled at the window's centre, not its top-left corner,
+because the centre is what visually rides the current; a corner sample
+would make wide windows feel like they pivot around their corner. Field
+magnitude varies with the local steepness of the potential, so some
+currents genuinely run faster than others; windows can slow down in flat
+regions and pick up speed in steep ones, which reads as organic rather
+than broken.

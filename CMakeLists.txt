@@ -10,5 +10,7 @@ pkg_check_modules(MIRAL miral REQUIRED IMPORTED_TARGET)
 add_executable(derive
     src/main.cpp
     src/drift_window_manager.cpp
+    src/noise.cpp
+    src/flow_field.cpp
 )
 target_link_libraries(derive PkgConfig::MIRAL)

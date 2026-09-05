@@ -1,17 +1,18 @@
 #pragma once
 
+#include "flow_field.h"
 #include "particle.h"
 
 #include <miral/floating_window_manager.h>
 #include <miral/window_manager_tools.h>
 
+#include <chrono>
 #include <map>
 #include <thread>
 
-/// The dérive policy. Checkpoint 3: each drifting window is backed by a
-/// pure Particle (float position, velocity) reconciled against the live
-/// window list every tick. Motion is still a constant rightward current;
-/// the flow field replaces it in the next checkpoint.
+/// The dérive policy. Checkpoint 4: each window's velocity now comes from
+/// the flow field, sampled at the window's centre each tick. Unfocused
+/// windows ride the current; the focused one holds still.
 class DriftWindowManager : public miral::FloatingWindowManager
 {
 public:
@@ -33,6 +34,10 @@ private:
     // surface reference and defines operator<). Entries are erased in
     // advise_delete_window.
     std::map<miral::Window, Particle> particles;
+
+    FlowField field;
+    std::chrono::steady_clock::time_point const start_time =
+        std::chrono::steady_clock::now();
 
     // Declared last on purpose. Members are destroyed in reverse
     // declaration order, so the thread is stopped and joined before
