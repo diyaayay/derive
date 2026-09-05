@@ -1,13 +1,14 @@
 #pragma once
 
-#include "flow_field.h"
 #include "particle.h"
+#include "shared_field.h"
 
 #include <miral/floating_window_manager.h>
 #include <miral/window_manager_tools.h>
 
 #include <chrono>
 #include <map>
+#include <memory>
 #include <optional>
 #include <thread>
 
@@ -28,11 +29,21 @@ struct DriftOptions
 class DriftWindowManager : public miral::FloatingWindowManager
 {
 public:
-    DriftWindowManager(miral::WindowManagerTools const& tools, DriftOptions const& options);
+    DriftWindowManager(
+        miral::WindowManagerTools const& tools,
+        DriftOptions const& options,
+        std::shared_ptr<SharedField> const& shared);
 
     void advise_delete_window(miral::WindowInfo const& window_info) override;
 
     bool handle_pointer_event(MirPointerEvent const* event) override;
+
+    // The wallpaper announces itself by title; this pins it fullscreen
+    // on the background layer where it can never take focus.
+    auto place_new_window(
+        miral::ApplicationInfo const& app_info,
+        miral::WindowSpecification const& requested_specification)
+        -> miral::WindowSpecification override;
 
 private:
     // One animation frame. Called on the ticker thread, but always from
@@ -51,14 +62,14 @@ private:
     // advise_delete_window.
     std::map<miral::Window, Particle> particles;
 
-    FlowField field;
+    // Owns the clock and the published FlowField; the wallpaper reads
+    // the same object, which is how "one field, drawn and felt" holds.
+    std::shared_ptr<SharedField> const shared;
 
     // Last known cursor position, recorded in handle_pointer_event and
     // read in tick. Both run under the model lock, so no atomics needed.
     // Empty until the first pointer event: no cursor, no vortex.
     std::optional<Vec2> pointer;
-    std::chrono::steady_clock::time_point const start_time =
-        std::chrono::steady_clock::now();
     double last_t = 0.0;
 
     // Declared last on purpose. Members are destroyed in reverse

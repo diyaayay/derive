@@ -1,6 +1,8 @@
 #include "drift_window_manager.h"
+#include "wallpaper.h"
 
 #include <miral/configuration_option.h>
+#include <miral/internal_client.h>
 #include <miral/runner.h>
 #include <miral/set_window_management_policy.h>
 
@@ -12,6 +14,12 @@ int main(int argc, char const* argv[])
     // policy) is constructed; set_window_management_policy forwards the
     // struct into the policy constructor by reference.
     DriftOptions options;
+
+    // The one field both sides share: the policy fills it in once the
+    // options are parsed, the wallpaper draws it. Created here so its
+    // lifetime outlasts both.
+    auto const shared = std::make_shared<SharedField>();
+    Wallpaper wallpaper{shared};
 
     return runner.run_with({
         miral::ConfigurationOption{
@@ -29,6 +37,10 @@ int main(int argc, char const* argv[])
         miral::ConfigurationOption{
             [&options](int v) { options.seed = v; },
             "drift-seed", "Field seed; 0 picks a random one", options.seed},
-        miral::set_window_management_policy<DriftWindowManager>(options),
+        miral::StartupInternalClient{
+            [&wallpaper](struct wl_display* display) { wallpaper(display); },
+            [](std::weak_ptr<mir::scene::Session> const) {},
+            [&wallpaper] { wallpaper.stop(); }},
+        miral::set_window_management_policy<DriftWindowManager>(options, shared),
     });
 }

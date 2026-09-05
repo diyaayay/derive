@@ -1,5 +1,6 @@
 #include "drift_window_manager.h"
 #include "vortex.h"
+#include "wallpaper.h"
 
 #include <miral/application_info.h>
 #include <miral/toolkit_event.h>
@@ -68,14 +69,13 @@ mir::geometry::Point as_point(Vec2 v)
 }
 
 DriftWindowManager::DriftWindowManager(
-    miral::WindowManagerTools const& tools, DriftOptions const& options) :
+    miral::WindowManagerTools const& tools,
+    DriftOptions const& options,
+    std::shared_ptr<SharedField> const& shared) :
     FloatingWindowManager{tools},
     tools{tools},
     options{options},
-    field{options.seed != 0 ? static_cast<std::uint32_t>(options.seed)
-                            : std::random_device{}(),
-          options.field_scale,
-          options.time_scale},
+    shared{shared},
     ticker{[this](std::stop_token stop)
     {
         // sleep_until against a steady clock keeps the cadence fixed.
@@ -89,6 +89,32 @@ DriftWindowManager::DriftWindowManager(
         }
     }}
 {
+    // The ticker is already running by the time this body executes, so
+    // publish in dependency order: start the clock, then store the
+    // field. Until the store lands, tick sees no field and does nothing.
+    shared->start = std::chrono::steady_clock::now();
+    shared->field.store(std::make_shared<FlowField const>(
+        options.seed != 0 ? static_cast<std::uint32_t>(options.seed)
+                          : std::random_device{}(),
+        options.field_scale,
+        options.time_scale));
+}
+
+auto DriftWindowManager::place_new_window(
+    miral::ApplicationInfo const& app_info,
+    miral::WindowSpecification const& requested_specification)
+    -> miral::WindowSpecification
+{
+    auto spec = FloatingWindowManager::place_new_window(app_info, requested_specification);
+
+    if (requested_specification.name().is_set() &&
+        requested_specification.name().value() == wallpaper_name)
+    {
+        spec.state() = mir_window_state_fullscreen;
+        spec.depth_layer() = mir_depth_layer_background;
+        spec.focus_mode() = mir_focus_mode_disabled;
+    }
+    return spec;
 }
 
 bool DriftWindowManager::handle_pointer_event(MirPointerEvent const* event)
@@ -111,8 +137,13 @@ void DriftWindowManager::advise_delete_window(miral::WindowInfo const& window_in
 
 void DriftWindowManager::tick()
 {
-    auto const t = std::chrono::duration<double>(
-        std::chrono::steady_clock::now() - start_time).count();
+    // Load before reading the clock: the field is published after
+    // `start` is set, so a non-null field guarantees a valid start.
+    auto const field = shared->field.load();
+    if (!field)
+        return;
+
+    auto const t = shared->t();
     auto const dt = std::min(t - last_t, max_dt);
     last_t = t;
 
@@ -157,7 +188,7 @@ void DriftWindowManager::tick()
                 auto const centre = particle.position +
                     Vec2{size.width.as_int() / 2.0, size.height.as_int() / 2.0};
 
-                auto target = field.at(centre, t) * options.speed;
+                auto target = field->at(centre, t) * options.speed;
                 if (pointer && options.stir != 0.0)
                     target = target + vortex(centre, *pointer, stir_radius, options.stir);
 
