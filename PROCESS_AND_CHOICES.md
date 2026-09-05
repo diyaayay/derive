@@ -242,3 +242,95 @@ into a slow orbit, and stepping the flag through 0, the default 120 and
 400 goes from plain field drift to a gentle stir to windows visibly
 chasing the cursor. This is what the cut focus well wanted to be: the
 same idea, but you can see it.
+
+### E2, the visible field
+
+The second extension: the field itself, drawn. A wallpaper renders the
+flow as faint streamlines on a near-black background, so the currents
+the windows ride are visible instead of inferred.
+
+The architecture rule from the roadmap was that the wallpaper must draw
+the same field the windows feel, never a second copy of the math. That
+is enforced by construction: main creates one `SharedField` holder, the
+policy builds the `FlowField` once options are parsed and publishes it
+there, and the wallpaper only ever reads it. The publish crosses
+threads, so the pointer lives in an `atomic<shared_ptr>`; the clock's
+start time is written before the store, which means a reader that sees
+the field also sees a valid clock. `FlowField::at` is const and pure,
+so concurrent reads need nothing further.
+
+The wallpaper is a `StartupInternalClient`: a client that runs on its
+own thread inside the compositor process but talks to it through the
+ordinary Wayland client API, as any external program would. Having
+built clients against xdg-shell before, the pleasant surprise was on
+the other side: I usually only get to see the client half of the
+configure/ack dance, and this time I could watch my own policy answer
+it from the server side in the window management trace.
+
+One design choice worth defending: the wallpaper is a plain xdg-shell
+toplevel, not a layer-shell surface. Layer shell is the standard tool
+for wallpapers, but it exists so unprivileged external clients can ask
+for special placement. This client is not external and the policy is
+mine, so the window announces itself by title and place_new_window
+pins it: fullscreen, background depth layer, focus disabled. Three
+lines replace an entire protocol dependency, and the trace confirms
+focus never lands on it. The general lesson: when you are the window
+manager, a lot of protocol machinery becomes unnecessary.
+
+Rendering is deliberately boring software: a shared-memory pool with
+two buffers (the compositor may still read one while the next frame is
+drawn), redrawn about fifteen times a second. Streamlines are seeded on
+a grid, jittered by a hash of the cell so the seeds hold still between
+frames and only the field's evolution moves the lines. Each line is
+integrated through `FlowField::at` with a fixed arc length per step and
+additive brightness that fades in and out along the line. The xdg-shell
+glue is generated at build time by wayland-scanner, which is the same
+dance every Wayland client's build does; CMake gained a C language line
+for the generated file and a wayland-client dependency.
+
+Shutdown taught the self-pipe trick a second home: stop() flips a flag
+and writes one byte into a pipe the event loop polls, so a sleeping
+poll wakes immediately instead of finishing its timeout. The runner
+calls stop through StartupInternalClient's handle_stop callback, and
+the client thread must exit for the compositor to shut down cleanly.
+
+### Considered and cut, one more: shy windows
+
+Playing with the vortex suggested a third force: windows that flee the
+cursor, so catching one becomes a small chase, ended by the click that
+focuses and freezes it. The math is the vortex's sibling and I worked
+it out fully: push along the offset instead of perpendicular to it,
+same magnitude curve, so with both forces on, windows would spiral
+outward around the cursor the way stirred water pushes leaves aside
+and around.
+
+Cut anyway, for the same reason as the focus well but from the other
+side: the focus well was too subtle to see, this one demonstrates
+nothing new. The core shows the policy and threading model, the vortex
+shows input handling, the wallpaper shows the client half of the
+protocol; a third force would be five lines of new math riding on
+plumbing that already exists, added on submission day. There is also a
+real interaction risk: the first thing anyone does is move the cursor
+toward a window, and a window that dodges before you know it is a
+feature feels like a bug. Knowing where to stop is part of the
+exercise.
+
+## Time spent
+
+The brief aims at about four hours and explicitly allows more. Honest
+accounting: this took well over that, by choice.
+
+- Groundwork before any project code: the official tutorial, reading
+  the miral headers, and surveying what already exists on Mir to pick
+  an idea that was not taken.
+- The core, C1 through C5, was roughly a long focused day, from the
+  first CMake file to the test suite.
+- E1 and E2 together were most of another day, the wallpaper being the
+  bulk of it.
+- The documentation was written alongside throughout, not after.
+
+A four-hour version of this project exists inside the git history: it
+is roughly the tutorial plus C2 and C3, a compositor with crude
+particle drift. The history is shaped so that line is visible. I spent
+the extra time because this is the kind of software I want to work on,
+and the extensions were where the interesting lessons lived.

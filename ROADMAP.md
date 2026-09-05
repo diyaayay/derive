@@ -26,7 +26,7 @@ has to be submission-ready before any extension starts.
 
 - [x] **E1, pointer vortex.** The cursor stirs the current and nearby
       windows respond.
-- [ ] **E2, visible field.** A `StartupInternalClient` wallpaper draws the
+- [x] **E2, visible field.** A `StartupInternalClient` wallpaper draws the
       same FlowField state as faint streamlines. Not a second copy of the
       math; it must read the same field.
 

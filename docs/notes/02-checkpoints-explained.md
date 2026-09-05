@@ -603,3 +603,180 @@ depending on how big the numbers happen to be. General lesson worth
 keeping: algebraic identities survive floating point only approximately,
 and a test of one should say "zero relative to the operands", never
 "exactly zero".
+
+## E2: the visible field
+
+**What it achieved:** a wallpaper that draws the live flow field as
+faint streamlines behind the windows. The mechanism the whole project
+runs on becomes visible: you can see the current a window is about to
+ride before it rides it.
+
+### shared_field.h: one field, two readers
+
+```cpp
+struct SharedField
+{
+    std::atomic<std::shared_ptr<FlowField const>> field;
+    std::chrono::steady_clock::time_point start;
+    double t() const;
+};
+```
+
+The policy integrates windows through the field; the wallpaper draws
+it. The roadmap rule ("never a second copy of the math") is enforced by
+there being exactly one FlowField object, created by the policy and
+published through this holder.
+
+Why atomic: the publish happens on Mir's startup path while the
+wallpaper thread may already be polling for it. `atomic<shared_ptr>`
+(C++20) makes the handoff race-free. There is also a subtler guarantee
+riding on it: `start` is written *before* the store, and the wallpaper
+reads it only *after* a successful load, so the atomic's ordering makes
+the plain `start` field safe too, the same publish-then-read pattern
+that made the pointer members safe in E1 (there the model lock provided
+the ordering; here the atomic does).
+
+Why the ctor cannot just own the field like before: the ticker thread
+starts in the member initializer list, before the constructor body
+runs. The body sets `start`, then stores the field; until that store
+lands, `tick()` loads a null pointer and simply returns. Publishing in
+dependency order replaces a lock.
+
+Reading it needs care in only one place: `tick()` loads the shared_ptr
+once per tick into a local, so the field cannot disappear mid-tick, and
+`FlowField::at` is const with no mutable state, so concurrent reads
+from two threads are safe by construction.
+
+### The wallpaper is a Wayland client
+
+`StartupInternalClient` runs the wallpaper on its own thread, handing
+it a connected `wl_display*`. From there it is a textbook Wayland
+client, the same code an external program would contain, which is the
+point: notes 00 and 01 described this protocol from the client side,
+and here the project contains both halves of the conversation.
+
+The opening dance in wallpaper.cpp:
+
+```cpp
+auto* const registry = wl_display_get_registry(display);
+wl_registry_add_listener(registry, &registry_listener, &c);
+wl_display_roundtrip(display);
+```
+
+Ask the registry what globals exist; bind `wl_compositor` (makes
+surfaces), `wl_shm` (shared-memory buffers), `xdg_wm_base` (real
+windows). The roundtrip blocks until the server has answered, so after
+it the three pointers are either set or genuinely absent.
+
+Wayland's C API has no closures; every listener is a struct of function
+pointers plus a `void* user_data`. The `Client` struct plays the role
+of `this`, threaded through every callback.
+
+Then surface, xdg_surface, toplevel, and the commit with no buffer
+attached, which means "I exist, tell me my configuration". The server
+answers with a toplevel configure (the size to be) and an xdg_surface
+configure (a serial to ack). Only after ack may the client attach a
+buffer of that size. This is the configure/ack contract from note 00,
+now experienced from the client end.
+
+### The policy's half: place_new_window
+
+```cpp
+if (requested_specification.name().is_set() &&
+    requested_specification.name().value() == wallpaper_name)
+{
+    spec.state() = mir_window_state_fullscreen;
+    spec.depth_layer() = mir_depth_layer_background;
+    spec.focus_mode() = mir_focus_mode_disabled;
+}
+```
+
+The client sets its title to `derive-wallpaper`; the policy watches for
+that name in place_new_window and rewrites the placement: fullscreen
+(so the configure the client receives carries the output size),
+background depth layer (windows always composite above it), focus
+disabled (clicking the desktop background must not defocus anything;
+also, if the wallpaper could hold focus, "the focused window never
+drifts" would exempt it, which happens to be harmless since fullscreen
+windows never drift anyway, but the wallpaper simply should not be in
+the focus chain at all).
+
+The standard tool for wallpapers is the layer-shell protocol, and not
+using it is a considered choice: layer shell exists so *external,
+unprivileged* clients can request special placement. This client ships
+inside the compositor and the policy is ours, so a title match and
+three spec fields do the job with no extra protocol dependency. When
+you are the window manager, you can just decide.
+
+The `--window-management-trace` log confirms the whole exchange: the
+requested spec arrives `state=restored`, leaves `state=fullscreen,
+depth_layer=0`, a configure of 1280x1008 goes out, the resize comes
+back, and `active_window` stays null afterward.
+
+### Buffers: what "shared memory" concretely means
+
+```cpp
+auto const fd = memfd_create("derive-wallpaper", MFD_CLOEXEC);
+ftruncate(fd, size);
+mmap(...); wl_shm_create_pool(c.shm, fd, size);
+```
+
+An anonymous in-memory file, mapped by the client, its fd handed to the
+compositor, which maps the same pages: both sides now look at the same
+pixels, no copying. Two buffers live in one pool because the compositor
+may still be reading the frame on screen while the next one is drawn;
+`wl_buffer.release` events flip the `busy` flags. Skipping a frame when
+both are busy is correct backpressure, not an error.
+
+Pixel format `XRGB8888`: 4 bytes per pixel, no alpha needed for an
+opaque background.
+
+### The event loop and shutdown
+
+```cpp
+pollfd fds[] = {{wl_display_get_fd(display), POLLIN, 0},
+                {wake_fd[0], POLLIN, 0}};
+poll(fds, 2, redraw_ms);
+```
+
+One poll multiplexes three concerns: server events (dispatch them), the
+stop signal, and a ~66 ms timeout that paces redraws. Fifteen frames a
+second is deliberate: the field evolves over tens of seconds, and a
+wallpaper should cost almost nothing.
+
+stop() is the self-pipe trick: set an atomic flag, write one byte into
+a pipe the loop polls. Without the pipe, a stop request would wait out
+whatever remained of the current poll timeout; with it, the poll wakes
+immediately. The runner calls stop through StartupInternalClient's
+handle_stop callback, and the thread must actually return for the
+compositor to finish shutting down (the header says so explicitly:
+"this must exit").
+
+### Drawing streamlines
+
+Seeds sit on a grid, jittered by a hash of the cell coordinates rather
+than by a random generator, so the seed positions are identical every
+frame and the only motion on screen is the field's own evolution.
+Random jitter would make the texture boil.
+
+Each line integrates through the field with a fixed arc length per
+step:
+
+```cpp
+pos = pos + v * (step_px / speed);
+```
+
+Dividing by the field's speed normalizes the step, so lines have even
+texture in fast and slow regions (the windows, by contrast, do feel the
+magnitude; the wallpaper shows direction, the windows show strength).
+Brightness follows `sin(pi * i / steps)`, fading in and out so lines
+have soft ends, and plotting is additive so crossings glow slightly.
+
+### Build system
+
+xdg-shell glue is not a library anyone links; every client generates it
+from the protocol XML at build time with wayland-scanner. CMake gained
+that custom command, a wayland-client dependency, and `C` next to `CXX`
+in the project line because the generated file is C. This is the same
+machinery every Wayland client's build contains, worth having done once
+by hand.
