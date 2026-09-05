@@ -15,21 +15,17 @@ using namespace std::chrono_literals;
 namespace
 {
 auto constexpr tick_period = 33ms; // ~30 fps, plenty for slow drift
-auto constexpr dt = std::chrono::duration<double>(tick_period).count();
 
-// Speed multiplier applied to the field, px/s per unit of field strength.
-// The field magnitude is roughly 0..2, so windows top out around gentle
-// walking pace. Becomes a command line option in C5.
-auto constexpr drift_speed = 40.0;
+// One delayed tick must not teleport windows: however late the timer
+// fires, the simulation advances by at most this much.
+auto constexpr max_dt = 0.1;
 
-// Screen px -> noise space. Smaller means broader, calmer currents; at
-// 0.0015 one noise "hill" spans roughly 700 px, so a laptop screen holds
-// a couple of swirls.
-auto constexpr field_scale = 0.0015;
+// How quickly velocity eases toward the field's target, per second.
+// Higher snaps, lower feels heavy.
+auto constexpr velocity_response = 2.0;
 
-// How fast the field itself evolves. Deliberately slow: the currents
-// should reroute over tens of seconds, not visibly churn.
-auto constexpr field_time_scale = 0.03;
+// Energy kept when bouncing off a screen edge.
+auto constexpr bounce = 0.5;
 
 // Which windows take part in the drift. Regular top-level windows only:
 // no menus or tooltips, nothing with a parent (dialogs ride along with
@@ -66,10 +62,15 @@ mir::geometry::Point as_point(Vec2 v)
 }
 }
 
-DriftWindowManager::DriftWindowManager(miral::WindowManagerTools const& tools) :
+DriftWindowManager::DriftWindowManager(
+    miral::WindowManagerTools const& tools, DriftOptions const& options) :
     FloatingWindowManager{tools},
     tools{tools},
-    field{std::random_device{}(), field_scale, field_time_scale},
+    options{options},
+    field{options.seed != 0 ? static_cast<std::uint32_t>(options.seed)
+                            : std::random_device{}(),
+          options.field_scale,
+          options.time_scale},
     ticker{[this](std::stop_token stop)
     {
         // sleep_until against a steady clock keeps the cadence fixed.
@@ -95,7 +96,13 @@ void DriftWindowManager::tick()
 {
     auto const t = std::chrono::duration<double>(
         std::chrono::steady_clock::now() - start_time).count();
+    auto const dt = std::min(t - last_t, max_dt);
+    last_t = t;
+
     auto const still = tools.active_window();
+    auto const out = tools.active_output();
+    Vec2 const out_lo{static_cast<double>(out.top_left.x.as_int()),
+                      static_cast<double>(out.top_left.y.as_int())};
 
     tools.for_each_application(
         [&](miral::ApplicationInfo& app)
@@ -133,8 +140,19 @@ void DriftWindowManager::tick()
                 auto const centre = particle.position +
                     Vec2{size.width.as_int() / 2.0, size.height.as_int() / 2.0};
 
-                particle.velocity = field.at(centre, t) * drift_speed;
+                particle.velocity = approach(
+                    particle.velocity,
+                    field.at(centre, t) * options.speed,
+                    velocity_response,
+                    dt);
                 particle.position = particle.position + particle.velocity * dt;
+
+                // Bounce off the edges of the output; the whole window
+                // stays on screen.
+                Vec2 const hi{
+                    out_lo.x + out.size.width.as_int() - size.width.as_int(),
+                    out_lo.y + out.size.height.as_int() - size.height.as_int()};
+                reflect(particle, out_lo, hi, bounce);
 
                 miral::WindowSpecification spec;
                 spec.top_left() = as_point(particle.position);

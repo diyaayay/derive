@@ -10,13 +10,23 @@
 #include <map>
 #include <thread>
 
-/// The dérive policy. Checkpoint 4: each window's velocity now comes from
-/// the flow field, sampled at the window's centre each tick. Unfocused
-/// windows ride the current; the focused one holds still.
+/// Tuning knobs, wired to command line options in main().
+struct DriftOptions
+{
+    double speed = 40.0;         ///< px/s per unit of field strength
+    double field_scale = 0.0015; ///< screen px -> noise space
+    double time_scale = 0.03;    ///< how fast the field itself evolves
+    int seed = 0;                ///< field seed; 0 means random each run
+};
+
+/// The dérive policy. Windows are backed by pure Particles; each tick the
+/// flow field sets a target velocity at the window's centre, the particle
+/// eases toward it, and screen edges reflect. The focused window holds
+/// still.
 class DriftWindowManager : public miral::FloatingWindowManager
 {
 public:
-    explicit DriftWindowManager(miral::WindowManagerTools const& tools);
+    DriftWindowManager(miral::WindowManagerTools const& tools, DriftOptions const& options);
 
     void advise_delete_window(miral::WindowInfo const& window_info) override;
 
@@ -30,6 +40,8 @@ private:
     // onto the real window manager.
     miral::WindowManagerTools tools;
 
+    DriftOptions const options;
+
     // Simulation state per window. Window works as a map key (it wraps a
     // surface reference and defines operator<). Entries are erased in
     // advise_delete_window.
@@ -38,6 +50,7 @@ private:
     FlowField field;
     std::chrono::steady_clock::time_point const start_time =
         std::chrono::steady_clock::now();
+    double last_t = 0.0;
 
     // Declared last on purpose. Members are destroyed in reverse
     // declaration order, so the thread is stopped and joined before
