@@ -21,15 +21,11 @@ the header says "old road". I went with the header.
 ## Choosing the idea
 
 Before committing to anything I looked at what already exists on Mir: the
-independent libmiral projects on GitHub (there are only about fifteen), the
-egmde / Miriway / miracle-wm write-ups, and the Mir team's own few-hours
-workshop repo. Useful findings:
-
-- Yeet (momentum windows with an animation thread) shows that timer-driven
-  window motion is a good size for a short exercise.
-- A drift/repulsion floating layout was proposed in the driftwm
-  discussions but never built.
-- Nobody on Mir has shipped a flow field.
+independent libmiral projects on GitHub, the egmde / Miriway / miracle-wm
+write-ups, and the Mir team's own few-hours workshop repo. The most useful
+calibration point was Yeet (momentum windows with an animation thread),
+which shows that timer-driven window motion is a good size for a short
+exercise.
 
 The idea: **dérive**. Unfocused windows drift along an evolving vector
 field. The focused window holds still. Interesting but not useful, which
