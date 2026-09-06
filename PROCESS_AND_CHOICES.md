@@ -196,9 +196,9 @@ survives a window bigger than the screen. None of the tests link Mir;
 splitting the math into Mir-free files back in C3 paid off exactly here.
 
 This is the gate from the roadmap: dérive is complete and submittable at
-this point. The pointer vortex and the field wallpaper stay on the
-extensions list, designed but not built; with the submission planned for
-tomorrow evening, a clean core beats a rushed extension.
+this point. The rule I set myself was that if the extensions ran into
+trouble, the core would ship alone; a clean core beats a rushed
+extension. They did not, and both follow.
 
 ### E1, pointer vortex
 

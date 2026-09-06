@@ -4,6 +4,7 @@ project(derive C CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+add_compile_options(-Wall -Wextra)
 
 include(FindPkgConfig)
 pkg_check_modules(MIRAL miral REQUIRED IMPORTED_TARGET)

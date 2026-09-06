@@ -237,7 +237,10 @@ void toplevel_close(void* data, xdg_toplevel*)
     static_cast<Client*>(data)->closed = true;
 }
 
-xdg_toplevel_listener const toplevel_listener{toplevel_configure, toplevel_close};
+// configure_bounds and wm_capabilities are version 4 and 5 events; we
+// bind xdg_wm_base at version 1, so they never arrive.
+xdg_toplevel_listener const toplevel_listener{
+    toplevel_configure, toplevel_close, nullptr, nullptr};
 
 void xsurface_configure(void* data, xdg_surface* xsurface, std::uint32_t serial)
 {
