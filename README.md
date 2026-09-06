@@ -31,8 +31,9 @@ The behavior is useless on purpose, which the brief explicitly allows.
 
 Dependencies: a C++23 compiler, CMake, pkg-config, and
 
-- `miral` (the Mir abstraction layer; built here against miral 5.8 / Mir
-  2.28, from the Arch AUR `mir` package; on Ubuntu, `libmiral-dev`)
+- `miral` 5.x or later (the Mir abstraction layer; built here against
+  miral 5.8 / Mir 2.28, from the Arch AUR `mir` package; Ubuntu's stock
+  `libmiral-dev` is too old, use the Mir team PPA, `ppa:mir-team/release`)
 - `wayland-client` and `wayland-protocols` with `wayland-scanner` (for
   the wallpaper's xdg-shell glue; Ubuntu: `libwayland-dev`,
   `wayland-protocols`)

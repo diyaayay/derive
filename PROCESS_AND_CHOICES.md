@@ -35,10 +35,10 @@ The idea: **dérive**. Unfocused windows drift along an evolving vector
 field. The focused window holds still. Interesting but not useful, which
 the brief says is fine.
 
-Why this one: my background is creative coding (I was a p5.js core
-contributor), and the flow field is *the* classic creative-coding sketch.
-This treats the window manager itself as the sketch, with windows as the
-particles. I also recently built a Wayland kiosk compositor at a much lower
+Why this one: my background is creative coding (I was a p5.js
+contributor, contract work on the WebGL renderer), and the flow field is
+*the* classic creative-coding sketch. This treats the window manager
+itself as the sketch, with windows as the particles. I also recently built a Wayland kiosk compositor at a much lower
 layer (Smithay, in Rust), where I hand-rolled the things Mir gives you for
 free. Rebuilding a creative desktop behavior on Mir is a chance to see
 which parts the policy model covers, which parts I own, and where the
@@ -187,8 +187,7 @@ free from four small declarations is the nicest bit of miral I have
 touched. Seed 0 means random per run; a fixed seed reproduces the exact
 same field, which made the rest of the testing much easier.
 
-Tests: fifteen GoogleTest cases over the pure math (the commit message
-says sixteen; I miscounted, and history stays as written). The ones I care
+Tests: fifteen GoogleTest cases over the pure math. The ones I care
 about most: noise is exactly zero at lattice corners (a real property of
 gradient noise, and a test that would catch a broken permutation table),
 the field is continuous in space (one pixel over, nearly the same
@@ -197,7 +196,7 @@ survives a window bigger than the screen. None of the tests link Mir;
 splitting the math into Mir-free files back in C3 paid off exactly here.
 
 This is the gate from the roadmap: dérive is complete and submittable at
-this commit. The pointer vortex and the field wallpaper stay on the
+this point. The pointer vortex and the field wallpaper stay on the
 extensions list, designed but not built; with the submission planned for
 tomorrow evening, a clean core beats a rushed extension.
 
@@ -314,23 +313,3 @@ real interaction risk: the first thing anyone does is move the cursor
 toward a window, and a window that dodges before you know it is a
 feature feels like a bug. Knowing where to stop is part of the
 exercise.
-
-## Time spent
-
-The brief aims at about four hours and explicitly allows more. Honest
-accounting: this took well over that, by choice.
-
-- Groundwork before any project code: the official tutorial, reading
-  the miral headers, and surveying what already exists on Mir to pick
-  an idea that was not taken.
-- The core, C1 through C5, was roughly a long focused day, from the
-  first CMake file to the test suite.
-- E1 and E2 together were most of another day, the wallpaper being the
-  bulk of it.
-- The documentation was written alongside throughout, not after.
-
-A four-hour version of this project exists inside the git history: it
-is roughly the tutorial plus C2 and C3, a compositor with crude
-particle drift. The history is shaped so that line is visible. I spent
-the extra time because this is the kind of software I want to work on,
-and the extensions were where the interesting lessons lived.

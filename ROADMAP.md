@@ -1,7 +1,6 @@
 # Roadmap
 
-One feature per commit, so the git log reads as the build story. The core
-has to be submission-ready before any extension starts.
+The core has to be submission-ready before any extension starts.
 
 ## Core
 
@@ -37,11 +36,10 @@ packaging. Reasons are in `PROCESS_AND_CHOICES.md`.
 
 ## Shipping
 
-Delivered as a tar.gz of the working tree including `.git`, since the
-commit history is part of the documentation. Build artifacts excluded:
+Delivered as a tar.gz of the working tree, build artifacts excluded:
 
 ```bash
-cd ~/Projects && tar -czf derive.tar.gz --exclude=derive/build derive/
+cd ~/Projects && tar -czf derive.tar.gz --exclude=derive/build --exclude=derive/.git derive/
 ```
 
 Before submitting: untar into a scratch directory, build that copy from

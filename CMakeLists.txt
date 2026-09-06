@@ -32,6 +32,7 @@ add_executable(derive
     src/flow_field.cpp
     src/wallpaper.cpp
     ${WLGEN}/xdg-shell-protocol.c
+    ${WLGEN}/xdg-shell-client-protocol.h
 )
 target_include_directories(derive PRIVATE ${WLGEN})
 target_link_libraries(derive PkgConfig::MIRAL PkgConfig::WAYLAND)
