@@ -1,8 +1,7 @@
-# 02: The build, checkpoint by checkpoint
+# The build, checkpoint by checkpoint
 
-What each checkpoint achieved and what every piece of the code is doing.
-Grows as checkpoints land. Notes 00 and 01 cover the concepts; this one
-covers the actual lines.
+What each checkpoint achieved and what every piece of the code is doing,
+from the CMake file to the wallpaper.
 
 ## C1: the skeleton
 
@@ -651,9 +650,9 @@ from two threads are safe by construction.
 
 `StartupInternalClient` runs the wallpaper on its own thread, handing
 it a connected `wl_display*`. From there it is a textbook Wayland
-client, the same code an external program would contain, which is the
-point: notes 00 and 01 described this protocol from the client side,
-and here the project contains both halves of the conversation.
+client, the same code an external program would contain, so the
+project ends up containing both halves of the client/compositor
+conversation.
 
 The opening dance in wallpaper.cpp:
 
@@ -676,8 +675,8 @@ Then surface, xdg_surface, toplevel, and the commit with no buffer
 attached, which means "I exist, tell me my configuration". The server
 answers with a toplevel configure (the size to be) and an xdg_surface
 configure (a serial to ack). Only after ack may the client attach a
-buffer of that size. This is the configure/ack contract from note 00,
-now experienced from the client end.
+buffer of that size. This is the xdg-shell configure/ack contract,
+experienced here from the client end.
 
 ### The policy's half: place_new_window
 
