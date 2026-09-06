@@ -10,6 +10,8 @@ behind the windows, and the cursor stirs it.
 through a city with no destination and letting the streets pull you along.
 Same idea here: the desktop is the city and the windows are the wanderers.
 
+![dérive running: windows drifting over the field](demo.gif)
+
 **Status: complete.** [`ROADMAP.md`](ROADMAP.md) is the build plan, fully
 ticked. [`PROCESS_AND_CHOICES.md`](PROCESS_AND_CHOICES.md) is the running
 log of decisions and mistakes, kept as it happened.
