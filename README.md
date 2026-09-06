@@ -36,7 +36,8 @@ Dependencies: a C++23 compiler, CMake, pkg-config, and
   `libmiral-dev` is too old, use the Mir team PPA, `ppa:mir-team/release`)
 - `wayland-client` and `wayland-protocols` with `wayland-scanner` (for
   the wallpaper's xdg-shell glue; Ubuntu: `libwayland-dev`,
-  `wayland-protocols`)
+  `wayland-protocols`) and `libxkbcommon-dev`; to run on Ubuntu, also
+  install `mir-graphics-drivers-desktop`
 - GoogleTest, optional; without it the tests are skipped and the
   compositor still builds (Ubuntu: `libgtest-dev`)
 
