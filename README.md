@@ -12,9 +12,7 @@ Same idea here: the desktop is the city and the windows are the wanderers.
 
 **Status: complete.** [`ROADMAP.md`](ROADMAP.md) is the build plan, fully
 ticked. [`PROCESS_AND_CHOICES.md`](PROCESS_AND_CHOICES.md) is the running
-log of decisions and mistakes, kept as it happened. `docs/notes/` are the
-study notes written along the way; note 02 walks through every piece of
-the code.
+log of decisions and mistakes, kept as it happened.
 
 ## Design in short
 
